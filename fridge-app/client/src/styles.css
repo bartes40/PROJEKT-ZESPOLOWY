@@ -17,8 +17,18 @@ h1 { font-size: 20px; margin: 14px 0 10px; }
 .chip { white-space: nowrap; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; font-size: 14px; }
 .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 
-input[type=text], input[type=number], select, textarea { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; }
+input[type=text], input[type=number], input[type=email], input[type=password], select, textarea { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; }
 textarea { min-height: 170px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.headerRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.headerSession { display: flex; align-items: center; gap: 10px; }
+.auth-card { max-width: 440px; margin: 48px auto; }
+.auth-form { display: grid; gap: 8px; }
+.auth-form label { color: var(--muted); font-size: 13px; }
+.auth-form button { margin-top: 8px; }
+@media (max-width: 480px) {
+  .headerSession .muted { display: none; }
+  .headerSession .btn { padding: 8px 10px; }
+}
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin-top: 10px; }
 .tile { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 6px 10px; text-align: center; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }

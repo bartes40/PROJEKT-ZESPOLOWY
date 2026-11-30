@@ -45,7 +45,8 @@ route('GET', '/api/auth/me', ({ userId }) => getProfile(userId), 'required');
 
 route('PATCH', '/api/auth/profile', ({ userId, body }) => updateProfile(userId, body), 'required');
 
-route('POST', '/api/auth/logout', ({ userId, token }) => logout(userId, token), 'required');
+route('POST', '/api/auth/logout', ({ userId, token, body }) =>
+  logout(userId, token, body?.disablePush !== false), 'required');
 
 route('GET', '/api/catalog', ({ userId }) =>
   readForUser(userId, (s) => ({ categories: CATS, products: allProducts(s).map(({ kw, ...p }) => p), popular: popularProducts(s) })),
@@ -160,7 +161,7 @@ function send(res, status, body) {
     'Content-Length': Buffer.byteLength(data),
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
   });
   res.end(data);
 }

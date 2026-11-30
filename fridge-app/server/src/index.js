@@ -2,7 +2,9 @@ import { createApp } from './app.js';
 import { sendDueReminders } from './auth.js';
 
 const PORT = Number(process.env.PORT) || 3001;
-createApp().listen(PORT, () => console.log(`API działa na http://localhost:${PORT}`));
+createApp().listen(PORT, '0.0.0.0', () => {
+  console.log(`API działa na http://0.0.0.0:${PORT}`);
+});
 
 let sendingReminders = false;
 const reminderTimer = setInterval(() => {

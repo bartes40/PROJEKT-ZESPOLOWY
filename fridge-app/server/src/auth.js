@@ -3,7 +3,7 @@ import { HttpError } from './fridge.js';
 import { read, write } from './store.js';
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const DIETS = new Set(['vegetarian', 'vegan', 'gluten_free', 'lactose_free']);
+const DIETS = new Set(['vegetarian', 'vegan', 'gluten_free', 'lactose_free', 'high_protein']);
 
 function hashToken(token) {
   return createHash('sha256').update(token).digest('hex');
@@ -44,8 +44,8 @@ function validateProfile(body, user) {
   const next = { ...user };
   if (Object.hasOwn(body, 'familySize')) {
     const size = Number(body.familySize);
-    if (!Number.isInteger(size) || size < 1 || size > 20) {
-      throw new HttpError(400, 'familySize: oczekiwana liczba całkowita od 1 do 20');
+    if (!Number.isInteger(size) || size < 1 || size > 10) {
+      throw new HttpError(400, 'familySize: oczekiwana liczba całkowita od 1 do 10');
     }
     next.familySize = size;
   }
@@ -57,8 +57,8 @@ function validateProfile(body, user) {
   }
   if (Object.hasOwn(body, 'notificationTime')) {
     const time = body.notificationTime;
-    if (time !== null && (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
-      throw new HttpError(400, 'notificationTime: oczekiwany format HH:mm lub null');
+    if (time !== null && (typeof time !== 'string' || !/^([01]\d|2[0-3]):(00|30)$/.test(time))) {
+      throw new HttpError(400, 'notificationTime: oczekiwana godzina w odstępach co 30 minut lub null');
     }
     next.notificationTime = time;
   }
@@ -153,13 +153,13 @@ export function updateProfile(userId, body) {
   });
 }
 
-export function logout(userId, token) {
+export function logout(userId, token, disablePush = true) {
   const tokenHash = hashToken(token);
   return write((state) => {
     const user = state.users?.[userId];
     if (user) {
       if (user.sessions) delete user.sessions[tokenHash];
-      user.expoPushToken = null;
+      if (disablePush) user.expoPushToken = null;
     }
     return { ok: true };
   });

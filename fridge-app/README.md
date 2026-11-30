@@ -44,7 +44,9 @@ Na przykład `http://192.168.1.20:3001`. Telefon i komputer muszą być w tej sa
 
 ## Konto, profil i powiadomienia
 
-W aplikacji mobilnej można założyć konto lub się zalogować. Każde konto ma własną lodówkę, liczbę domowników i preferencje dietetyczne. Przepisy są obiadami; otwórz propozycję, aby zobaczyć składniki i instrukcje. Ilości składników są przeliczane dla liczby osób w profilu.
+W aplikacji mobilnej można założyć konto lub się zalogować. Każde konto ma własną lodówkę, liczbę domowników (1–10) i preferencje dietetyczne, w tym dietę wysokobiałkową. Gdy lodówka jest pusta, aplikacja nie pokazuje rekomendacji. Otwórz propozycję, aby zobaczyć składniki, instrukcje i szacunkowe makroskładniki na porcję. Ilości składników są przeliczane dla liczby osób w profilu. Godzinę przypomnienia wybiera się w odstępach co 30 minut.
+
+Produkty dodaje się w panelu webowym z folderu `client`; zaloguj się tam tym samym kontem co w telefonie. Oba interfejsy korzystają wtedy z tej samej lodówki użytkownika.
 
 Codzienne przypomnienia są wysyłane przez Expo Push Service o zapisanej godzinie i w strefie czasowej telefonu. Do ich używania potrzebne są:
 
@@ -78,8 +80,8 @@ Polecenie `eas init` zapisze identyfikator projektu w konfiguracji, a w panelu E
 | DELETE | `/api/fridge/items/:id` | Usunięcie pozycji |
 | DELETE | `/api/fridge` | Opróżnienie lodówki |
 | POST | `/api/receipts/parse` | Analiza tekstu paragonu |
-| GET | `/api/recipes` | Lista 15 przepisów |
-| GET | `/api/recommendations` | Dwie najlepsze propozycje na dziś |
+| GET | `/api/recipes` | Lista 17 przepisów z szacunkowymi makroskładnikami |
+| GET | `/api/recommendations` | Do dwóch najlepszych propozycji na dziś; pusta lista przy pustej lodówce |
 
 Rekomendacje łącznie oceniają:
 

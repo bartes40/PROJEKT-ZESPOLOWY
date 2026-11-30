@@ -1,4 +1,4 @@
-export const RECIPES = [
+const RECIPE_DATA = [
   {
     id: 'kurczak-ryz-brokul',
     name: 'Kurczak z ryżem i brokułem',
@@ -6,7 +6,7 @@ export const RECIPES = [
     time: 35,
     difficulty: 'łatwe',
     servings: 2,
-    diets: ['gluten_free', 'lactose_free'],
+    diets: ['gluten_free', 'lactose_free', 'high_protein'],
     ingredients: [
       { name: 'Pierś z kurczaka', amount: 300, unit: 'g' },
       { name: 'Ryż', amount: 150, unit: 'g' },
@@ -49,7 +49,7 @@ export const RECIPES = [
     time: 40,
     difficulty: 'średnie',
     servings: 2,
-    diets: ['gluten_free', 'lactose_free'],
+    diets: ['gluten_free', 'lactose_free', 'high_protein'],
     ingredients: [
       { name: 'Łosoś', amount: 300, unit: 'g' },
       { name: 'Ziemniaki', amount: 500, unit: 'g' },
@@ -70,7 +70,7 @@ export const RECIPES = [
     time: 40,
     difficulty: 'średnie',
     servings: 2,
-    diets: ['gluten_free', 'lactose_free'],
+    diets: ['gluten_free', 'lactose_free', 'high_protein'],
     ingredients: [
       { name: 'Schab', amount: 300, unit: 'g' },
       { name: 'Ziemniaki', amount: 500, unit: 'g' },
@@ -156,7 +156,7 @@ export const RECIPES = [
     time: 35,
     difficulty: 'łatwe',
     servings: 2,
-    diets: ['gluten_free', 'lactose_free'],
+    diets: ['gluten_free', 'lactose_free', 'high_protein'],
     ingredients: [
       { name: 'Pierś z kurczaka', amount: 300, unit: 'g' },
       { name: 'Pomidory w puszce', amount: 1, unit: 'puszka' },
@@ -288,7 +288,7 @@ export const RECIPES = [
     time: 30,
     difficulty: 'łatwe',
     servings: 2,
-    diets: [],
+    diets: ['high_protein'],
     ingredients: [
       { name: 'Makaron', amount: 180, unit: 'g' },
       { name: 'Pierś z kurczaka', amount: 250, unit: 'g' },
@@ -325,7 +325,76 @@ export const RECIPES = [
       'Duś pod przykryciem około 20 minut i podawaj z ryżem.',
     ],
   },
+  {
+    id: 'tofu-edamame-ryz',
+    name: 'Ryż z tofu i edamame',
+    emoji: '🍚',
+    time: 30,
+    difficulty: 'łatwe',
+    servings: 2,
+    diets: ['vegetarian', 'vegan', 'gluten_free', 'lactose_free', 'high_protein'],
+    ingredients: [
+      { name: 'Tofu', amount: 300, unit: 'g' },
+      { name: 'Edamame', amount: 150, unit: 'g' },
+      { name: 'Ryż', amount: 120, unit: 'g' },
+      { name: 'Papryka', amount: 1, unit: 'szt.' },
+      { name: 'Olej', amount: 1, unit: 'łyżka' },
+    ],
+    steps: [
+      'Ugotuj ryż zgodnie z instrukcją na opakowaniu.',
+      'Pokrój tofu i paprykę, a następnie podsmaż na oleju.',
+      'Dodaj edamame i kilka łyżek wody. Duś pod przykryciem przez 5 minut.',
+      'Podawaj tofu i edamame z ryżem.',
+    ],
+  },
+  {
+    id: 'dorsz-soczewica',
+    name: 'Dorsz z soczewicą i szpinakiem',
+    emoji: '🐟',
+    time: 35,
+    difficulty: 'łatwe',
+    servings: 2,
+    diets: ['gluten_free', 'lactose_free', 'high_protein'],
+    ingredients: [
+      { name: 'Dorsz', amount: 300, unit: 'g' },
+      { name: 'Soczewica', amount: 150, unit: 'g' },
+      { name: 'Szpinak', amount: 100, unit: 'g' },
+      { name: 'Pomidory w puszce', amount: 200, unit: 'g' },
+      { name: 'Olej', amount: 1, unit: 'łyżka' },
+    ],
+    steps: [
+      'Ugotuj soczewicę zgodnie z instrukcją na opakowaniu.',
+      'Podgrzej pomidory na patelni z olejem i dodaj szpinak.',
+      'Ułóż dorsza na warzywach, przykryj i duś 10–12 minut, aż ryba będzie gotowa.',
+      'Podawaj dorsza z soczewicą.',
+    ],
+  },
 ];
+
+const NUTRITION_BY_RECIPE = {
+  'kurczak-ryz-brokul': { kcal: 570, protein: 43, carbs: 62, fat: 15 },
+  'spaghetti-bolognese': { kcal: 610, protein: 30, carbs: 70, fat: 23 },
+  'losos-ziemniaki': { kcal: 620, protein: 34, carbs: 55, fat: 26 },
+  'schab-ziemniaki': { kcal: 490, protein: 38, carbs: 48, fat: 16 },
+  'curry-ciecierzyca': { kcal: 590, protein: 18, carbs: 93, fat: 16 },
+  'warzywa-ryz': { kcal: 420, protein: 10, carbs: 76, fat: 11 },
+  'risotto-pieczarki': { kcal: 470, protein: 14, carbs: 70, fat: 15 },
+  'kurczak-pomidorowy': { kcal: 540, protein: 43, carbs: 61, fat: 11 },
+  'papryka-faszerowana': { kcal: 440, protein: 23, carbs: 55, fat: 15 },
+  'zupa-fasolowa': { kcal: 350, protein: 16, carbs: 62, fat: 5 },
+  'zapiekanka-cukinia': { kcal: 420, protein: 25, carbs: 16, fat: 27 },
+  'pulpeciki-ziemniaki': { kcal: 560, protein: 31, carbs: 51, fat: 24 },
+  'patelnia-ziemniaki-kielbasa': { kcal: 610, protein: 20, carbs: 66, fat: 29 },
+  'makaron-kurczak-pieczarki': { kcal: 640, protein: 45, carbs: 59, fat: 22 },
+  'leczo-warzywne': { kcal: 400, protein: 9, carbs: 78, fat: 8 },
+  'tofu-edamame-ryz': { kcal: 520, protein: 32, carbs: 63, fat: 15 },
+  'dorsz-soczewica': { kcal: 470, protein: 43, carbs: 48, fat: 8 },
+};
+
+export const RECIPES = RECIPE_DATA.map((recipe) => ({
+  ...recipe,
+  macros: NUTRITION_BY_RECIPE[recipe.id],
+}));
 
 function normalize(value) {
   return String(value)
@@ -336,6 +405,8 @@ function normalize(value) {
 }
 
 export function getRecommendations(fridgeItems, limit = 2, diet = []) {
+  if (fridgeItems.length === 0) return [];
+
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const available = fridgeItems.map((item) => ({ ...item, normalized: normalize(item.name) }));

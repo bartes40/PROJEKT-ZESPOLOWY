@@ -113,10 +113,15 @@ test('nieznana trasa i zła metoda', async () => {
 test('baza przepisów i rekomendacje zwracają dokładnie dwie opcje', async () => {
   const recipes = await call('GET', '/recipes');
   assert.equal(recipes.status, 200);
-  assert.equal(recipes.data.recipes.length, 15);
+  assert.equal(recipes.data.recipes.length, 17);
   assert.ok(recipes.data.recipes.every((recipe) => recipe.ingredients.every((ingredient) =>
     typeof ingredient.name === 'string' && typeof ingredient.amount === 'number' && typeof ingredient.unit === 'string')));
   assert.ok(recipes.data.recipes.every((recipe) => recipe.steps.length > 0));
+  assert.ok(recipes.data.recipes.every((recipe) =>
+    ['kcal', 'protein', 'carbs', 'fat'].every((macro) => Number.isFinite(recipe.macros[macro]))));
+  const highProteinRecipes = recipes.data.recipes.filter((recipe) => recipe.diets.includes('high_protein'));
+  assert.ok(highProteinRecipes.length >= 5);
+  assert.ok(highProteinRecipes.every((recipe) => recipe.macros.protein >= 25));
   assert.ok(!recipes.data.recipes.some((recipe) => /kanapk|tost|owsiank|naleśnik/i.test(recipe.name)));
 
   const recommendations = await call('GET', '/recommendations');
@@ -137,6 +142,7 @@ test('konta mają osobne lodówki i rekomendacje respektują dietę', async () =
     password: 'bezpieczne-haslo',
   })).status, 409);
 
+  assert.deepEqual((await call('GET', '/recommendations', undefined, token)).data.recommendations, []);
   const legacyFridgeCount = (await call('GET', '/fridge')).data.items.length;
   assert.equal((await call('POST', '/fridge/items', {
     items: [{ name: 'Ryż', qty: 1 }],
@@ -155,8 +161,21 @@ test('konta mają osobne lodówki i rekomendacje respektują dietę', async () =
   assert.equal(profile.data.familySize, 4);
   assert.equal(profile.data.expoPushToken, undefined);
   assert.equal(profile.data.notificationsEnabled, true);
+  assert.equal((await call('PATCH', '/auth/profile', { familySize: 11 }, token)).status, 400);
+  assert.equal((await call('PATCH', '/auth/profile', { notificationTime: '18:15' }, token)).status, 400);
   const recommendations = await call('GET', '/recommendations', undefined, token);
   assert.ok(recommendations.data.recommendations.every((recipe) => recipe.diets.includes('vegan')));
+  await call('PATCH', '/auth/profile', { diet: ['high_protein'] }, token);
+  const highProteinRecommendations = await call('GET', '/recommendations', undefined, token);
+  assert.ok(highProteinRecommendations.data.recommendations.length > 0);
+  assert.ok(highProteinRecommendations.data.recommendations.every((recipe) => recipe.diets.includes('high_protein')));
+
+  const webSession = await call('POST', '/auth/login', {
+    email: 'osoba@example.com',
+    password: 'bezpieczne-haslo',
+  });
+  assert.equal((await call('POST', '/auth/logout', { disablePush: false }, webSession.data.token)).status, 200);
+  assert.equal((await call('GET', '/auth/me', undefined, token)).data.notificationsEnabled, true);
 
   const originalFetch = globalThis.fetch;
   let pushCount = 0;

@@ -5,6 +5,7 @@ import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
   RefreshControl,
   SafeAreaView,
@@ -25,7 +26,56 @@ const DIETS = [
   { id: 'vegan', label: 'Wegańska' },
   { id: 'gluten_free', label: 'Bez glutenu' },
   { id: 'lactose_free', label: 'Bez laktozy' },
+  { id: 'high_protein', label: 'Wysokobiałkowa' },
 ];
+const FAMILY_SIZE_OPTIONS = Array.from({ length: 10 }, (_, index) => {
+  const size = index + 1;
+  const suffix = size === 1 ? 'osoba' : size < 5 ? 'osoby' : 'osób';
+  return { value: String(size), label: `${size} ${suffix}` };
+});
+const NOTIFICATION_TIME_OPTIONS = [
+  { value: '', label: 'Wyłączone' },
+  ...Array.from({ length: 48 }, (_, index) => {
+    const hour = String(Math.floor(index / 2)).padStart(2, '0');
+    const minute = index % 2 === 0 ? '00' : '30';
+    const value = `${hour}:${minute}`;
+    return { value, label: value };
+  }),
+];
+
+const REQUEST_TIMEOUT_MS = 10_000;
+
+async function fetchJson(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error(`Serwer zwrócił niepoprawną odpowiedź (HTTP ${response.status})`);
+    }
+    if (!response.ok) throw new Error(data.error || 'Serwer zwrócił błąd');
+    return data;
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      throw new Error('Serwer nie odpowiada. Sprawdź adres, sieć Wi-Fi i czy backend jest uruchomiony.');
+    }
+    if (
+      error.name === 'NetworkError'
+      || /cancelled|canceled|network request failed/i.test(error.message || '')
+    ) {
+      throw new Error('Połączenie zostało przerwane. Sprawdź adres serwera i połączenie telefonu z tą samą siecią Wi-Fi.');
+    }
+    if (error instanceof TypeError) {
+      throw new Error('Nie udało się połączyć z serwerem. Sprawdź adres IP, sieć Wi-Fi i czy backend jest uruchomiony.');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -62,6 +112,45 @@ function formatAmount(amount) {
   return new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 1 }).format(amount);
 }
 
+function SelectionField({ label, value, options, onChange }) {
+  const [visible, setVisible] = useState(false);
+  const selected = options.find((option) => option.value === value);
+
+  return (
+    <View>
+      <Text style={[styles.label, styles.fieldLabel]}>{label}</Text>
+      <TouchableOpacity style={styles.selectInput} onPress={() => setVisible(true)} accessibilityRole="button">
+        <Text style={styles.selectText}>{selected?.label || 'Wybierz'}</Text>
+        <Text style={styles.selectChevron}>⌄</Text>
+      </TouchableOpacity>
+      <Modal visible={visible} transparent animationType="fade" onRequestClose={() => setVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.sectionTitle}>{label}</Text>
+            <ScrollView style={styles.optionList}>
+              {options.map((option) => (
+                <TouchableOpacity
+                  key={option.value || 'disabled'}
+                  style={[styles.option, option.value === value && styles.optionSelected]}
+                  onPress={() => {
+                    onChange(option.value);
+                    setVisible(false);
+                  }}
+                >
+                  <Text style={styles.optionText}>{option.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TouchableOpacity style={styles.linkButton} onPress={() => setVisible(false)}>
+              <Text style={styles.linkText}>Anuluj</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
 export default function App() {
   const [apiUrl, setApiUrl] = useState(DEFAULT_API_URL.replace(/\/$/, ''));
   const [token, setToken] = useState(null);
@@ -69,6 +158,7 @@ export default function App() {
   const [fridge, setFridge] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
   const [selectedRecipe, setSelectedRecipe] = useState(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [booting, setBooting] = useState(true);
   const [error, setError] = useState('');
@@ -84,13 +174,10 @@ export default function App() {
     const headers = { ...(options.headers || {}) };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (options.body) headers['Content-Type'] = 'application/json';
-    const response = await fetch(`${apiUrl.replace(/\/$/, '')}/api${path}`, {
+    return fetchJson(`${apiUrl.replace(/\/$/, '')}/api${path}`, {
       ...options,
       headers,
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Serwer zwrócił błąd');
-    return data;
   }, [apiUrl, token]);
 
   const load = useCallback(async () => {
@@ -157,13 +244,11 @@ export default function App() {
     setError('');
     setLoading(true);
     try {
-      const response = await fetch(`${apiUrl.replace(/\/$/, '')}/api/auth/${authMode === 'register' ? 'register' : 'login'}`, {
+      const data = await fetchJson(`${apiUrl.replace(/\/$/, '')}/api/auth/${authMode === 'register' ? 'register' : 'login'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Nie udało się zalogować');
       await SecureStore.setItemAsync('sessionToken', data.token);
       setProfile(data.profile);
       setToken(data.token);
@@ -184,8 +269,8 @@ export default function App() {
     setLoading(true);
     try {
       const size = Number(familySize);
-      if (!Number.isInteger(size) || size < 1 || size > 20) {
-        throw new Error('Liczba domowników musi wynosić od 1 do 20.');
+      if (!Number.isInteger(size) || size < 1 || size > 10) {
+        throw new Error('Liczba domowników musi wynosić od 1 do 10.');
       }
 
       const update = {
@@ -196,8 +281,8 @@ export default function App() {
       };
       let pushSetupError = '';
       if (update.notificationTime) {
-        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(update.notificationTime)) {
-          throw new Error('Godzinę przypomnienia wpisz w formacie HH:mm.');
+        if (!/^([01]\d|2[0-3]):(00|30)$/.test(update.notificationTime)) {
+          throw new Error('Wybierz pełną godzinę lub pół godziny.');
         }
         if (!EAS_PROJECT_ID) {
           pushSetupError = 'Aby włączyć push, ustaw EXPO_PUBLIC_EAS_PROJECT_ID i użyj development build.';
@@ -229,6 +314,7 @@ export default function App() {
       });
       setProfile(saved);
       await load();
+      setSettingsOpen(false);
       if (pushSetupError) {
         setError(`Profil zapisany, ale powiadomienia push nie są aktywne.\n${pushSetupError}`);
       }
@@ -249,6 +335,7 @@ export default function App() {
       setFridge([]);
       setRecommendations([]);
       setSelectedRecipe(null);
+      setSettingsOpen(false);
     } catch (e) {
       setError(`Nie udało się wylogować.\n${e.message}`);
     }
@@ -303,7 +390,48 @@ export default function App() {
         contentContainerStyle={styles.container}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
       >
-        {selectedRecipe ? (
+        {settingsOpen ? (
+          <View>
+            <TouchableOpacity style={styles.backButton} onPress={() => setSettingsOpen(false)}>
+              <Text style={styles.linkText}>‹ Wróć do obiadów</Text>
+            </TouchableOpacity>
+            <Text style={styles.title}>Ustawienia</Text>
+            <Text style={styles.subtitle}>Edytuj profil i preferencje</Text>
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <View style={styles.card}>
+              <Text style={styles.muted}>{profile?.email}</Text>
+              <SelectionField
+                label="Liczba domowników"
+                value={familySize}
+                options={FAMILY_SIZE_OPTIONS}
+                onChange={setFamilySize}
+              />
+              <Text style={[styles.label, styles.fieldLabel]}>Dieta (możesz wybrać kilka)</Text>
+              <View style={styles.chips}>
+                {DIETS.map((option) => (
+                  <TouchableOpacity
+                    key={option.id}
+                    onPress={() => toggleDiet(option.id)}
+                    style={[styles.chip, diet.includes(option.id) && styles.chipSelected]}
+                  >
+                    <Text style={[styles.chipText, diet.includes(option.id) && styles.chipTextSelected]}>{option.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <SelectionField
+                label="Codzienne przypomnienie o obiedzie"
+                value={notificationTime}
+                options={NOTIFICATION_TIME_OPTIONS}
+                onChange={setNotificationTime}
+              />
+              <Text style={styles.muted}>Strefa czasowa: {timezone}</Text>
+              <Text style={styles.muted}>Powiadomienia push: {profile?.notificationsEnabled ? 'aktywne' : 'nieaktywne — zapisz profil, aby włączyć'}</Text>
+              <TouchableOpacity style={styles.button} onPress={saveProfile} disabled={loading}>
+                <Text style={styles.buttonText}>{loading ? 'Zapisywanie…' : 'Zapisz profil'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : selectedRecipe ? (
           <View>
             <TouchableOpacity style={styles.backButton} onPress={() => setSelectedRecipe(null)}>
               <Text style={styles.linkText}>‹ Wróć do obiadów</Text>
@@ -312,6 +440,12 @@ export default function App() {
               <Text style={styles.detailEmoji}>{selectedRecipe.emoji}</Text>
               <Text style={styles.title}>{selectedRecipe.name}</Text>
               <Text style={styles.subtitle}>{selectedRecipe.time} min · {selectedRecipe.difficulty} · dla {profile?.familySize || 1} osób</Text>
+              <Text style={[styles.sectionTitle, styles.instructionsTitle]}>Makroskładniki na porcję</Text>
+              <Text style={styles.detailLine}>Energia: {selectedRecipe.macros.kcal} kcal</Text>
+              <Text style={styles.detailLine}>Białko: {selectedRecipe.macros.protein} g</Text>
+              <Text style={styles.detailLine}>Węglowodany: {selectedRecipe.macros.carbs} g</Text>
+              <Text style={styles.detailLine}>Tłuszcze: {selectedRecipe.macros.fat} g</Text>
+              <Text style={styles.muted}>Wartości są szacunkowe.</Text>
               <Text style={styles.sectionTitle}>Składniki</Text>
               {selectedRecipe.ingredients.map((ingredient) => (
                 <Text key={ingredient.name} style={styles.detailLine}>
@@ -337,37 +471,24 @@ export default function App() {
             <View style={styles.card}>
               <View style={styles.profileHeader}>
                 <View style={styles.profileText}>
-                  <Text style={styles.sectionTitle}>Profil użytkownika</Text>
+                  <Text style={styles.sectionTitle}>Moje konto</Text>
                   <Text style={styles.muted}>{profile?.email}</Text>
                 </View>
-                <TouchableOpacity onPress={signOut}>
-                  <Text style={styles.linkText}>Wyloguj</Text>
-                </TouchableOpacity>
               </View>
-              <Text style={[styles.label, styles.fieldLabel]}>Liczba domowników</Text>
-              <TextInput value={familySize} onChangeText={setFamilySize} style={styles.input} keyboardType="number-pad" />
-              <Text style={[styles.label, styles.fieldLabel]}>Dieta (możesz wybrać kilka)</Text>
-              <View style={styles.chips}>
-                {DIETS.map((option) => (
-                  <TouchableOpacity
-                    key={option.id}
-                    onPress={() => toggleDiet(option.id)}
-                    style={[styles.chip, diet.includes(option.id) && styles.chipSelected]}
-                  >
-                    <Text style={[styles.chipText, diet.includes(option.id) && styles.chipTextSelected]}>{option.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Text style={[styles.label, styles.fieldLabel]}>Codzienne przypomnienie o obiedzie (HH:mm, puste = wyłączone)</Text>
-              <TextInput value={notificationTime} onChangeText={setNotificationTime} style={styles.input} placeholder="np. 17:00" keyboardType="numbers-and-punctuation" />
-              <Text style={styles.muted}>Strefa czasowa: {timezone}</Text>
-              <Text style={styles.muted}>Powiadomienia push: {profile?.notificationsEnabled ? 'aktywne' : 'nieaktywne — zapisz profil, aby włączyć'}</Text>
-              <TouchableOpacity style={styles.button} onPress={saveProfile} disabled={loading}>
-                <Text style={styles.buttonText}>Zapisz profil</Text>
+              <TouchableOpacity style={styles.secondaryButton} onPress={() => setSettingsOpen(true)}>
+                <Text style={styles.secondaryButtonText}>Ustawienia — edytuj profil</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.linkButton} onPress={signOut}>
+                <Text style={styles.linkText}>Wyloguj</Text>
               </TouchableOpacity>
             </View>
 
-            {recommendations.map((recipe, index) => (
+            {fridge.length === 0 && !loading ? (
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Twoja lodówka jest pusta</Text>
+                <Text style={styles.muted}>Dodaj produkty do lodówki, a pokażemy obiady dopasowane do tego, co masz.</Text>
+              </View>
+            ) : recommendations.map((recipe, index) => (
               <TouchableOpacity key={recipe.id} style={styles.recipeCard} onPress={() => setSelectedRecipe(recipe)} activeOpacity={0.85}>
                 <View style={styles.recipeHeader}>
                   <Text style={styles.emoji}>{recipe.emoji}</Text>
@@ -375,6 +496,7 @@ export default function App() {
                     <Text style={styles.recipeNumber}>#{index + 1}</Text>
                     <Text style={styles.recipeTitle}>{recipe.name}</Text>
                     <Text style={styles.meta}>{recipe.time} min · {recipe.difficulty} · dopasowanie {recipe.coverage}%</Text>
+                    <Text style={styles.meta}>{recipe.macros.kcal} kcal · B {recipe.macros.protein} g · W {recipe.macros.carbs} g · T {recipe.macros.fat} g / porcja</Text>
                   </View>
                 </View>
                 {recipe.matched.length > 0 && <Text style={styles.sectionText}>Masz: {recipe.matched.join(', ')}</Text>}
@@ -384,7 +506,7 @@ export default function App() {
               </TouchableOpacity>
             ))}
 
-            {!loading && !error && recommendations.length === 0 && (
+            {fridge.length > 0 && !loading && !error && recommendations.length === 0 && (
               <Text style={styles.empty}>Brak obiadów pasujących do wybranej diety. Zmień preferencje w profilu.</Text>
             )}
 
@@ -419,10 +541,21 @@ const styles = StyleSheet.create({
   label: { color: '#68766f', marginBottom: 6, fontSize: 13 },
   fieldLabel: { marginTop: 12 },
   input: { borderWidth: 1, borderColor: '#dce3dc', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#fff', color: '#18342a' },
+  selectInput: { borderWidth: 1, borderColor: '#dce3dc', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: '#fff', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  selectText: { color: '#18342a' },
+  selectChevron: { color: '#68766f', fontSize: 18 },
   button: { backgroundColor: '#2f7d5b', borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 12 },
   buttonText: { color: '#fff', fontWeight: '700' },
+  secondaryButton: { backgroundColor: '#eaf2ec', borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 12 },
+  secondaryButtonText: { color: '#2f7d5b', fontWeight: '700' },
   linkButton: { alignItems: 'center', paddingTop: 16 },
   linkText: { color: '#2f7d5b', fontWeight: '700', marginTop: 8 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'center', padding: 24 },
+  modalCard: { backgroundColor: '#fff', borderRadius: 16, padding: 16, maxHeight: '80%' },
+  optionList: { maxHeight: 420 },
+  option: { borderBottomWidth: 1, borderBottomColor: '#edf0ec', paddingVertical: 13, paddingHorizontal: 8 },
+  optionSelected: { backgroundColor: '#eaf2ec' },
+  optionText: { color: '#18342a' },
   error: { backgroundColor: '#fff0ee', color: '#9c3d32', borderRadius: 12, padding: 12, marginBottom: 12 },
   profileHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   profileText: { flex: 1 },
