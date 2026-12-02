@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
+import ProductTilePicker from './ProductTilePicker';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -140,7 +141,7 @@ function SelectionField({ label, value, options, onChange }) {
                   <Text style={styles.optionText}>{option.label}</Text>
                 </TouchableOpacity>
               ))}
-            </ScrollView>
+              </ScrollView>
             <TouchableOpacity style={styles.linkButton} onPress={() => setVisible(false)}>
               <Text style={styles.linkText}>Anuluj</Text>
             </TouchableOpacity>
@@ -155,9 +156,12 @@ export default function App() {
   const [apiUrl, setApiUrl] = useState(DEFAULT_API_URL.replace(/\/$/, ''));
   const [token, setToken] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [catalog, setCatalog] = useState({ categories: [], products: [], popular: [] });
   const [fridge, setFridge] = useState([]);
+  const [cart, setCart] = useState({});
   const [recommendations, setRecommendations] = useState([]);
   const [selectedRecipe, setSelectedRecipe] = useState(null);
+  const [addingProducts, setAddingProducts] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [booting, setBooting] = useState(true);
@@ -185,12 +189,14 @@ export default function App() {
     setLoading(true);
     setError('');
     try {
-      const [fridgeData, recommendationData] = await Promise.all([
+      const [fridgeData, recommendationData, catalogData] = await Promise.all([
         request('/fridge'),
         request('/recommendations'),
+        request('/catalog'),
       ]);
       setFridge(fridgeData.items || []);
       setRecommendations(recommendationData.recommendations || []);
+      setCatalog(catalogData);
     } catch (e) {
       setError(`Nie udało się pobrać danych.\n${e.message}`);
       setFridge([]);
@@ -201,8 +207,12 @@ export default function App() {
   }, [request, token]);
 
   useEffect(() => {
-    SecureStore.getItemAsync('sessionToken')
-      .then((savedToken) => {
+    Promise.all([
+      SecureStore.getItemAsync('sessionToken'),
+      SecureStore.getItemAsync('apiUrl'),
+    ])
+      .then(([savedToken, savedApiUrl]) => {
+        if (savedApiUrl?.trim()) setApiUrl(savedApiUrl.replace(/\/$/, '').trim());
         if (savedToken) setToken(savedToken);
         else setBooting(false);
       })
@@ -244,7 +254,10 @@ export default function App() {
     setError('');
     setLoading(true);
     try {
-      const data = await fetchJson(`${apiUrl.replace(/\/$/, '')}/api/auth/${authMode === 'register' ? 'register' : 'login'}`, {
+      const normalizedApiUrl = apiUrl.replace(/\/$/, '').trim();
+      await SecureStore.setItemAsync('apiUrl', normalizedApiUrl);
+      setApiUrl(normalizedApiUrl);
+      const data = await fetchJson(`${normalizedApiUrl}/api/auth/${authMode === 'register' ? 'register' : 'login'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -334,8 +347,11 @@ export default function App() {
       setProfile(null);
       setFridge([]);
       setRecommendations([]);
+      setCatalog({ categories: [], products: [], popular: [] });
+      setCart({});
       setSelectedRecipe(null);
       setSettingsOpen(false);
+      setAddingProducts(false);
     } catch (e) {
       setError(`Nie udało się wylogować.\n${e.message}`);
     }
@@ -343,6 +359,30 @@ export default function App() {
 
   const toggleDiet = (id) => {
     setDiet((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  };
+
+  const commitCart = async () => {
+    const items = Object.entries(cart).map(([name, entry]) => ({
+      name,
+      qty: entry.qty,
+      unit: entry.unit,
+    }));
+    if (!items.length) return;
+    setError('');
+    setLoading(true);
+    try {
+      await request('/fridge/items', {
+        method: 'POST',
+        body: JSON.stringify({ items }),
+      });
+      setCart({});
+      setAddingProducts(false);
+      await load();
+    } catch (e) {
+      setError(`Nie udało się dodać produktów.\n${e.message}`);
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (booting) {
@@ -386,10 +426,14 @@ export default function App() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar style="dark" />
-      <ScrollView
-        contentContainerStyle={styles.container}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-      >
+      <View style={styles.flex}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.container,
+            addingProducts && Object.keys(cart).length > 0 && styles.containerWithStickyFooter,
+          ]}
+          refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+        >
         {settingsOpen ? (
           <View>
             <TouchableOpacity style={styles.backButton} onPress={() => setSettingsOpen(false)}>
@@ -431,6 +475,81 @@ export default function App() {
               </TouchableOpacity>
             </View>
           </View>
+        ) : addingProducts ? (
+          <ProductTilePicker
+            catalog={catalog}
+            cart={cart}
+            error={error}
+            loading={loading}
+            onBack={() => setAddingProducts(false)}
+            onAdd={(name, qty, unit) => setCart((current) => ({
+              ...current,
+              [name]: {
+                qty: current[name]?.unit === unit ? current[name].qty + qty : qty,
+                unit,
+              },
+            }))}
+            onRemove={(name) => setCart((current) => {
+              const remaining = { ...current };
+              delete remaining[name];
+              return remaining;
+            })}
+            onQuantityChange={(name, delta) => setCart((current) => {
+              const entry = current[name];
+              if (!entry) return current;
+              const nextQty = entry.qty + delta;
+              if (nextQty <= 0) {
+                const remaining = { ...current };
+                delete remaining[name];
+                return remaining;
+              }
+              if (entry.unit !== 'pcs' && nextQty < 10) return current;
+              return {
+                ...current,
+                [name]: { ...entry, qty: nextQty },
+              };
+            })}
+            onClear={() => setCart({})}
+            onParseReceiptImage={async (image) => request('/receipts/ocr', {
+              method: 'POST',
+              body: JSON.stringify({ image }),
+            })}
+            onCommitReceipt={async (items) => {
+              setError('');
+              setLoading(true);
+              try {
+                await request('/fridge/items', {
+                  method: 'POST',
+                  body: JSON.stringify({ items }),
+                });
+                await load();
+                return true;
+              } catch (e) {
+                setError(`Nie udało się dodać produktów z paragonu.\n${e.message}`);
+                return false;
+              } finally {
+                setLoading(false);
+              }
+            }}
+            onCommit={commitCart}
+            onCreateProduct={async (name, cat) => {
+              setError('');
+              setLoading(true);
+              try {
+                await request('/catalog/custom', {
+                  method: 'POST',
+                  body: JSON.stringify({ name, cat }),
+                });
+                setCatalog(await request('/catalog'));
+                return true;
+              } catch (e) {
+                setError(e.message);
+                return false;
+              } finally {
+                setLoading(false);
+              }
+            }}
+          />
         ) : selectedRecipe ? (
           <View>
             <TouchableOpacity style={styles.backButton} onPress={() => setSelectedRecipe(null)}>
@@ -483,6 +602,16 @@ export default function App() {
               </TouchableOpacity>
             </View>
 
+            <TouchableOpacity
+              style={styles.button}
+              onPress={() => {
+                setError('');
+                setAddingProducts(true);
+              }}
+            >
+              <Text style={styles.buttonText}>＋ Uzupełnij lodówkę</Text>
+            </TouchableOpacity>
+
             {fridge.length === 0 && !loading ? (
               <View style={styles.card}>
                 <Text style={styles.sectionTitle}>Twoja lodówka jest pusta</Text>
@@ -526,7 +655,25 @@ export default function App() {
             )}
           </>
         )}
-      </ScrollView>
+        </ScrollView>
+        {addingProducts && Object.keys(cart).length > 0 ? (
+          <View style={styles.stickyCartFooter}>
+            <View style={styles.stickyCartInfo}>
+              <Text style={styles.stickyCartCount}>Wybrano: {Object.keys(cart).length}</Text>
+              <TouchableOpacity onPress={() => setCart({})} disabled={loading}>
+                <Text style={styles.stickyClearText}>Wyczyść</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={[styles.stickyAddButton, loading && styles.buttonDisabled]}
+              onPress={commitCart}
+              disabled={loading}
+            >
+              <Text style={styles.buttonText}>{loading ? 'Dodawanie…' : 'Dodaj do lodówki'}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+      </View>
     </SafeAreaView>
   );
 }
@@ -535,6 +682,24 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#f4f6f1' },
   flex: { flex: 1 },
   container: { padding: 16, paddingBottom: 40 },
+  containerWithStickyFooter: { paddingBottom: 150 },
+  stickyCartFooter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#ffffff',
+    borderTopWidth: 1,
+    borderTopColor: '#dce3dc',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 12,
+  },
+  stickyCartInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  stickyCartCount: { color: '#18342a', fontWeight: '800' },
+  stickyClearText: { color: '#9c3d32', fontWeight: '700' },
+  stickyAddButton: { backgroundColor: '#2f7d5b', borderRadius: 10, paddingVertical: 13, alignItems: 'center' },
+  buttonDisabled: { opacity: 0.5 },
   title: { fontSize: 28, fontWeight: '800', color: '#18342a', marginTop: 8 },
   subtitle: { color: '#68766f', marginBottom: 16 },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 12 },

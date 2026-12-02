@@ -48,6 +48,8 @@ W aplikacji mobilnej można założyć konto lub się zalogować. Każde konto m
 
 Produkty dodaje się w panelu webowym z folderu `client`; zaloguj się tam tym samym kontem co w telefonie. Oba interfejsy korzystają wtedy z tej samej lodówki użytkownika.
 
+W aplikacji mobilnej w widoku „Uzupełnij lodówkę” można też zrobić zdjęcie paragonu lub wybrać zdjęcie z galerii. Backend rozpoznaje tekst OCR i proponuje produkty do sprawdzenia; przed dodaniem nazwy i ilości można jeszcze poprawić.
+
 Codzienne przypomnienia są wysyłane przez Expo Push Service o zapisanej godzinie i w strefie czasowej telefonu. Do ich używania potrzebne są:
 
 1. Projekt Expo/EAS oraz skonfigurowane poświadczenia powiadomień push.

@@ -2,6 +2,7 @@
 // Jeśli wolicie Expressa: handlery poniżej przenoszą się niemal 1:1 (ctx.body -> req.body, ctx.params -> req.params).
 
 import http from 'node:http';
+import Tesseract from 'tesseract.js';
 import { CATS } from './catalog.js';
 import { parseReceipt, matchProduct } from './parser.js';
 import { read, write } from './store.js';
@@ -9,7 +10,7 @@ import { HttpError, addItems, addCustomProduct, allProducts, sortedFridge, intIn
 import { RECIPES, getRecommendations } from './recipes.js';
 import { authenticate, getProfile, login, logout, register, updateProfile } from './auth.js';
 
-const MAX_BODY = 1_000_000; // 1 MB
+const MAX_BODY = 12_000_000; // 12 MB
 
 const routes = [];
 const route = (method, pattern, handler, access = 'optional') => {
@@ -106,6 +107,43 @@ route('DELETE', '/api/fridge', ({ userId }) =>
 );
 
 // Wejście: tekst paragonu (OCR z frontu albo wklejony e-paragon). Wyjście: propozycje do akceptacji.
+route('POST', '/api/receipts/ocr', async ({ userId, body }) => {
+  const image = body?.image;
+  if (typeof image !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,/i.test(image)) {
+    throw new HttpError(400, 'image: oczekiwane zdjęcie JPEG, PNG lub WebP');
+  }
+  const base64 = image.slice(image.indexOf(',') + 1);
+  if (!base64 || base64.length > 10_000_000) throw new HttpError(413, 'image: zdjęcie jest za duże');
+
+  let result;
+  try {
+    result = await Tesseract.recognize(Buffer.from(base64, 'base64'), 'pol');
+  } catch (error) {
+    throw new HttpError(502, `Nie udało się rozpoznać tekstu: ${error.message}`);
+  }
+
+  const text = result?.data?.text?.trim() || '';
+  if (!text) throw new HttpError(422, 'Nie odczytano tekstu ze zdjęcia');
+
+  return readForUser(userId, (s) => {
+    const catalog = allProducts(s);
+    const items = parseReceipt(text).map((p) => {
+      const prod = matchProduct(p.name, catalog);
+      const cat = prod?.cat ?? 'other';
+      return {
+        raw: p.name,
+        name: prod?.name ?? p.name,
+        qty: p.qty,
+        cat,
+        emoji: prod?.emoji ?? CATS.find((c) => c.id === cat).emoji,
+        days: prod?.days ?? 7,
+        known: Boolean(prod),
+      };
+    });
+    return { text, items };
+  });
+});
+
 route('POST', '/api/receipts/parse', ({ userId, body }) =>
   readForUser(userId, (s) => {
     const text = body?.text;

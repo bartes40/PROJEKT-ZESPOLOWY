@@ -19,16 +19,40 @@
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png",
-        "package": "pl.pzsp2026.lodowka"
-      }
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "package": "com.ksoptimalsolutions.lodowka"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      ["expo-notifications", { "defaultChannel": "default" }],
-      "expo-secure-store"
-    ]
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "default"
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d1bb6a53-416f-4863-b070-714166b6b904"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/d1bb6a53-416f-4863-b070-714166b6b904"
+    }
   }
 }
